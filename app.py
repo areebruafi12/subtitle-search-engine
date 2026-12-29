@@ -8,11 +8,29 @@ import streamlit as st
 from nltk.stem import WordNetLemmatizer
 from search_engine import build_index, search
 
-st.set_page_config(page_title="Subtitle Search", page_icon="🎬", layout="wide")
-st.markdown('<style>[data-testid="stAppViewContainer"]{background:linear-gradient(115deg,rgba(5,8,18,.94),rgba(8,9,18,.77) 58%,rgba(32,7,16,.68)),url("https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1600&q=80") center center/cover fixed;color:#f8f5f2}[data-testid="stHeader"]{background:transparent}[data-testid="stMainBlockContainer"]{max-width:1000px;padding-top:3rem;padding-bottom:4rem}[data-testid="stAppViewContainer"] p,[data-testid="stAppViewContainer"] label,[data-testid="stAppViewContainer"] h1,[data-testid="stAppViewContainer"] h2,[data-testid="stAppViewContainer"] h3{color:#f8f5f2}.hero{padding:2.2rem 2.4rem;margin-bottom:1.8rem;border:1px solid rgba(255,255,255,.17);border-radius:24px;background:linear-gradient(135deg,rgba(18,22,35,.88),rgba(50,16,26,.64));box-shadow:0 24px 70px rgba(0,0,0,.35);backdrop-filter:blur(12px)}.eyebrow{color:#ffb6a0;font-size:.75rem;font-weight:700;letter-spacing:.22em;text-transform:uppercase}.hero h1{font-size:clamp(2.5rem,5vw,4.6rem);line-height:1.05;letter-spacing:-.04em;margin:.8rem 0}.hero h1 span{color:#ffb199}.hero p{font-size:1.05rem;color:#e5dce0;max-width:38rem}.chips{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:1.4rem}.chips span{border:1px solid rgba(255,255,255,.17);background:rgba(255,255,255,.06);border-radius:999px;padding:.45rem .8rem;color:#f7e8e4;font-size:.78rem}[data-testid="stFileUploader"],[data-testid="stForm"],[data-testid="stVerticalBlockBorderWrapper"]{background:rgba(13,16,27,.82);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:1rem;backdrop-filter:blur(10px)}[data-testid="stFileUploaderDropzone"]{background:rgba(255,255,255,.06);border:1px dashed rgba(255,255,255,.25);border-radius:12px}button[kind="primary"]{background:linear-gradient(120deg,#d54a4c,#ef8061);border:0;border-radius:999px;color:white;font-weight:700}button[kind="primary"]:hover{filter:brightness(1.12)}[data-testid="stCaptionContainer"]{color:#d8cdd1}@media(max-width:600px){.hero{padding:1.5rem}.hero h1{font-size:2.5rem}}</style>', unsafe_allow_html=True)
 
-st.markdown('<div class="hero"><div class="eyebrow">🎬 &nbsp; SUBTITLE SEARCH</div><h1>Find the right<br><span>subtitle.</span></h1><p>Turn a line or phrase into a search across your subtitle collection.</p><div class="chips"><span>01 &nbsp; Upload a ZIP</span><span>02 &nbsp; Search a phrase</span><span>03 &nbsp; Explore matches</span></div><div style="margin-top:1.5rem;font-size:.72rem;opacity:.7"><a style="color:#f1d5cf" href="https://unsplash.com/@felixmooneeram">Background photo: Felix Mooneeram / Unsplash</a></div></div>', unsafe_allow_html=True)
+from html import escape
 
+st.set_page_config(page_title="Subtitle Search", page_icon="🎬", layout="wide", initial_sidebar_state="expanded")
+st.markdown('''
+<style>
+[data-testid="stMainBlockContainer"]{max-width:1120px;padding-top:4.6rem}
+.banner{background:radial-gradient(ellipse at 100% 0%,#175557,transparent 62%),linear-gradient(115deg,#202041,#121829);padding:clamp(22px,4vw,44px);border-radius:20px;color:white;border:1px solid #434866;margin-bottom:6px}
+.banner h1{font-size:clamp(32px,4.5vw,54px);letter-spacing:-.045em;padding:0;color:#fff;line-height:1.1}
+.banner h1 span{color:#83ead2}
+.banner .byline{margin:12px 0 24px;color:#d1d8eb;font-size:16px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stats span{background:#ffffff0e;border:1px solid #ffffff32;padding:6px 13px;border-radius:9px;color:#e6efff;font-size:14px}
+[data-testid="stForm"]{border-radius:16px;padding:1.3rem;border:1px solid #8088ac55}
+[data-testid="stFormSubmitButton"] button{background:#5344c7;color:white;border:none;border-radius:9px;font-weight:600}
+[data-testid="stFormSubmitButton"] button:hover{background:#6757e0}
+[data-testid="stFormSubmitButton"] button:disabled{opacity:.55}
+[data-testid="stFileUploaderDropzone"]{border:1px dashed #838cac80;border-radius:12px}
+.match{display:flex;align-items:center;gap:14px;flex-wrap:wrap;overflow-wrap:anywhere}
+.match b{flex:1;min-width:120px}
+.match span{background:#45c6ad22;border-radius:8px;padding:5px 10px;font-size:14px;font-variant-numeric:tabular-nums}
+@media(max-width:640px){[data-testid="stMainBlockContainer"]{padding:4rem 1rem 2rem}.stats{gap:5px}.stats span{padding:5px 8px;font-size:12px}}
+</style>''', unsafe_allow_html=True)
 
 @st.cache_resource
 def ensure_wordnet():
@@ -23,54 +41,86 @@ def ensure_wordnet():
             raise RuntimeError('Could not download NLTK WordNet.')
         WordNetLemmatizer().lemmatize('tests')
 
-st.markdown('<div class="eyebrow">01 / YOUR COLLECTION</div><h2>Start with your subtitles</h2><p>Upload a ZIP containing subtitle files, including nested ZIPs.</p>', unsafe_allow_html=True)
-uploaded = st.file_uploader('Upload a subtitle ZIP', type=['zip'])
+
+with st.sidebar:
+    st.subheader("Subtitle library")
+    uploaded = st.file_uploader("Upload a ZIP", type=["zip"])
+    st.caption("SRT and VTT files, including nested ZIPs. Each file needs at least 500 words.")
 project = Path(__file__).resolve().parent
 local = next((p for p in (project / 'data.zip', project.parent / 'data.zip') if p.is_file()), None)
 if uploaded is not None:
     raw, label = uploaded.getvalue(), uploaded.name
-    st.caption(f'Using uploaded archive: {label}')
+    
 elif local is not None:
     raw, label = local.read_bytes(), local.name
-    st.caption(f'Using local archive: {local}')
+    st.sidebar.caption('Using data.zip')
+
 else:
-    st.info('Upload a ZIP to begin.')
-    st.stop()
+    raw = None
 
-key = (label, hashlib.sha256(raw).hexdigest())
-if st.session_state.get('archive_key') != key:
-    try:
-        with st.spinner('Preparing the subtitle index...'):
-            ensure_wordnet()
-            index = build_index(io.BytesIO(raw), label)
-        st.session_state['index'] = index
-        st.session_state['archive_key'] = key
-    except (LookupError, RuntimeError, OSError, ValueError, zipfile.BadZipFile) as exc:
-        st.error(f'Could not build the index: {exc}')
-        st.stop()
+ready = raw is not None
+if ready:
+    key = (label, hashlib.sha256(raw).hexdigest())
+    if st.session_state.get('archive_key') != key:
+        try:
+            with st.spinner('Preparing the subtitle index...'):
+                ensure_wordnet()
+                index = build_index(io.BytesIO(raw), label)
+            st.session_state['index'] = index
+            st.session_state['archive_key'] = key
+        except (LookupError, RuntimeError, OSError, ValueError, zipfile.BadZipFile) as exc:
+            st.error(f'Could not build the index: {exc}')
+            st.stop()
+    
+    df, vectorizer, matrix = st.session_state['index']
+    folders = df.file_path.str.split('!/', n=1).str[-1].str.rpartition('/')[0].str.rstrip('!')
+    folders = folders.replace('', 'Root')
+    choices = sorted(folders.unique())
+else:
+    choices = []
 
-df, vectorizer, matrix = st.session_state['index']
-st.caption(f'Indexed {len(df)} subtitle files with at least 500 words.')
-st.markdown('<div class="eyebrow">02 / FIND A MATCH</div><h2>What are you looking for?</h2><p>Enter words or a phrase. The closest subtitle files appear below.</p>', unsafe_allow_html=True)
+with st.sidebar:
+    st.divider()
+    st.subheader("Search filters")
+    folder = st.selectbox("Collection", [None] + choices, format_func=lambda x: x or "All collections", disabled=not ready)
+    top_k = st.slider("Top results", 1, 50, 5)
+    cutoff = st.slider("Minimum similarity", 0.0, 1.0, 0.0, 0.01, format="%.2f")
+    table = st.toggle("Table view")
+
+if ready:
+    active = df if folder is None else df.loc[folders == folder]
+    stats = f'<span>{len(active):,} files</span><span>{len(choices):,} collections</span><span>{matrix.shape[1]:,} terms</span>'
+else:
+    stats = '<span>No collection loaded</span>'
+
+st.markdown(f'''<div class="banner"><h1>Subtitle <span>Search</span></h1>
+<div class="byline">Find movies and TV episodes by a line, a name or a phrase.</div>
+<div class="stats">{stats}</div></div>''', unsafe_allow_html=True)
+
 with st.form('search_form'):
-    query = st.text_input('Search query', placeholder='Enter words or a phrase')
-    top_k = st.number_input('Number of results', min_value=1, max_value=50, value=5, step=1)
-    submitted = st.form_submit_button('Search', type='primary')
+    left, right = st.columns([5, 1], vertical_alignment="bottom")
+    query = left.text_input("Search subtitles", placeholder="Enter a line of dialogue or a character name")
+    with right:
+        submitted = st.form_submit_button("Search", type="primary", use_container_width=True, disabled=not ready)
 
-if submitted:
-    if not query.strip():
-        st.warning('Enter a search query.')
+if not ready:
+    st.info("Open the sidebar and upload a subtitle ZIP to start searching.")
+elif submitted and not query.strip():
+    st.warning("Enter a search term.")
+elif query.strip():
+    subset = matrix if folder is None else matrix[active.index.to_numpy()]
+    results = search(active, vectorizer, subset, query, top_k)
+    results = results.loc[results.similarity >= cutoff]
+    if results.empty:
+        st.info("No matches. Try a different word or lower the minimum similarity.")
     else:
-        results = search(df, vectorizer, matrix, query, int(top_k))
-        if results.empty:
-            st.info('No matching subtitles found.')
+        st.subheader("Search results")
+        if table:
+            st.dataframe(results.rename(columns={"file_name":"Subtitle", "file_path":"Path", "similarity":"Cosine similarity"}), hide_index=True, use_container_width=True)
         else:
-            st.subheader(f'{len(results)} matches')
-            for number, row in enumerate(results.itertuples(index=False), 1):
+            for number, row in enumerate(results.itertuples(), 1):
                 with st.container(border=True):
-                    st.text(f'{number}. {row.file_name}')
-                    st.caption(f'Cosine similarity: {row.similarity:.4f}')
-                    st.code(row.file_path, language=None)
-                    content = df.loc[df['file_path'] == row.file_path, 'file_content'].iloc[0]
-                    with st.expander('Subtitle preview'):
-                        st.text(content[:1200])
+                    st.markdown(f'<div class="match"><strong>{number:02}</strong><b>{escape(row.file_name)}</b><span>Cosine similarity {row.similarity:.4f}</span></div>', unsafe_allow_html=True)
+                    with st.expander("Subtitle preview"):
+                        st.code(row.file_path, language=None)
+                        st.text(df.loc[row.Index, "file_content"][:1200])
